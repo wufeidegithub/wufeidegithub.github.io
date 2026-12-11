@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>936 / 937 焊台 + 907 手柄 维修轨迹 · 技术笔记</title>
+<meta name="description" content="936/937 恒温焊台与 907 手柄的八步维修轨迹：三路分流、实测阻值判据、主板位号与拆装顺序。">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{
+  --bg:#0d1117; --bg2:#141a23; --panel:#171e28; --line:#25303e;
+  --txt:#e6edf5; --dim:#8b9aad; --amber:#f5a524; --cyan:#38bdf8;
+  --red:#f2555a; --green:#3ddc97;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:radial-gradient(1200px 600px at 15% -10%, #1b2533 0%, transparent 60%), var(--bg);
+  color:var(--txt);
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:15px; line-height:1.75; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+
+nav{
+  position:sticky; top:0; z-index:50;
+  background:rgba(13,17,23,.86); backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);
+}
+nav .wrap{display:flex; align-items:center; gap:24px; height:56px}
+nav .brand{display:flex; align-items:center; gap:9px; font-weight:700; letter-spacing:.5px; white-space:nowrap}
+nav .brand i{width:9px;height:9px;background:var(--amber);border-radius:50%;box-shadow:0 0 12px var(--amber);display:inline-block}
+nav a{color:var(--dim); text-decoration:none; font-size:13.5px; white-space:nowrap; transition:.2s}
+nav a:hover{color:var(--amber)}
+nav a.back{color:var(--cyan)}
+
+header.hero{padding:56px 0 34px; border-bottom:1px solid var(--line)}
+.tag{display:inline-block;font-size:11.5px;letter-spacing:2px;color:var(--amber);border:1px solid rgba(245,165,36,.4);border-radius:100px;padding:3px 12px;margin-bottom:18px}
+h1{font-size:39px;line-height:1.25;font-weight:900;letter-spacing:-.5px}
+h1 em{font-style:normal;color:var(--amber)}
+.sub{color:var(--dim);margin-top:14px;max-width:760px;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.chip{
+  display:flex;flex-direction:column;gap:2px;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:12px 18px;min-width:150px;
+}
+.chip b{font-family:"JetBrains Mono",monospace;font-size:19px;color:var(--cyan)}
+.chip span{font-size:12px;color:var(--dim)}
+
+section{padding:52px 0; border-bottom:1px solid var(--line)}
+.shead{display:flex;align-items:baseline;gap:14px;margin-bottom:8px}
+.snum{font-family:"JetBrains Mono",monospace;font-size:13px;color:var(--amber);letter-spacing:2px}
+h2{font-size:24px;font-weight:800;letter-spacing:-.2px}
+.sdesc{color:var(--dim);font-size:14px;margin-bottom:30px;max-width:820px}
+
+.routes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.route{
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 18px 16px;
+  cursor:pointer;transition:.22s;position:relative;overflow:hidden;
+}
+.route:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--line);transition:.22s}
+.route:hover{border-color:#3a4a5e;transform:translateY(-2px)}
+.route.on{border-color:var(--amber);background:#1d2431}
+.route.on:before{background:var(--amber)}
+.route b{display:block;font-size:16px;margin-bottom:6px}
+.route b i{font-style:normal;font-family:"JetBrains Mono",monospace;color:var(--amber);margin-right:8px}
+.route p{font-size:13px;color:var(--dim);line-height:1.6}
+.route .hint{display:block;margin-top:10px;font-size:12px;color:var(--cyan)}
+.tip{margin-top:14px;font-size:12.5px;color:var(--dim)}
+
+.tl{position:relative;padding-left:38px}
+.tl:before{
+  content:"";position:absolute;left:11px;top:8px;bottom:8px;width:2px;
+  background:linear-gradient(180deg,var(--amber),rgba(56,189,248,.5),rgba(37,48,62,.2));
+}
+.node{position:relative;margin-bottom:14px;transition:.25s}
+.node:before{
+  content:attr(data-n);
+  position:absolute;left:-38px;top:14px;width:24px;height:24px;border-radius:50%;
+  background:var(--bg2);border:1px solid var(--line);color:var(--dim);
+  font-family:"JetBrains Mono",monospace;font-size:11px;
+  display:flex;align-items:center;justify-content:center;transition:.25s;
+}
+.node.open:before{background:var(--amber);border-color:var(--amber);color:#0d1117;box-shadow:0 0 16px rgba(245,165,36,.55)}
+.node.hot:before{background:var(--cyan);border-color:var(--cyan);color:#0d1117;box-shadow:0 0 16px rgba(56,189,248,.6)}
+.node.dim{opacity:.32}
+.nhd{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:14px 18px;cursor:pointer;transition:.2s;
+}
+.nhd:hover{border-color:#3a4a5e}
+.node.open .nhd{border-color:rgba(245,165,36,.55);border-bottom-left-radius:0;border-bottom-right-radius:0;background:#1b2230}
+.nhd h3{font-size:16.5px;font-weight:700}
+.nhd .when{font-size:12.5px;color:var(--dim)}
+.arrow{margin-left:auto;color:var(--dim);font-size:12px;transition:.25s;white-space:nowrap}
+.node.open .arrow{transform:rotate(90deg);color:var(--amber)}
+.nbd{display:none;background:#121924;border:1px solid rgba(245,165,36,.35);border-top:none;border-radius:0 0 12px 12px;padding:20px 22px 22px}
+.node.open .nbd{display:block}
+
+.row{display:grid;grid-template-columns:96px 1fr;gap:14px;padding:9px 0;border-bottom:1px dashed #202a37}
+.row:last-child{border-bottom:none}
+.row .k{font-size:12px;color:var(--amber);letter-spacing:1px;padding-top:3px}
+.row .v{font-size:14px;color:#cfdae7}
+.row .v b{color:#fff}
+ol.steps{padding-left:20px}
+ol.steps li{margin:5px 0}
+ul.plain{list-style:none}
+ul.plain li{position:relative;padding-left:16px;margin:5px 0}
+ul.plain li:before{content:"›";position:absolute;left:0;color:var(--cyan)}
+code{font-family:"JetBrains Mono",monospace;font-size:13px;background:#0b1019;border:1px solid #223047;border-radius:5px;padding:1px 6px;color:var(--cyan)}
+.danger{margin-top:14px;background:rgba(242,85,90,.08);border:1px solid rgba(242,85,90,.3);border-radius:10px;padding:12px 16px;font-size:13.5px;color:#ffc9cb}
+.danger b{color:var(--red)}
+.ok{color:var(--green);font-weight:700}
+
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;overflow:hidden}
+.fig img{width:100%;display:block;border-radius:8px}
+.fig figcaption{font-size:12.5px;color:var(--dim);padding:10px 4px 2px;line-height:1.6}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+
+.boardwrap{display:grid;grid-template-columns:1.35fr 1fr;gap:22px;align-items:start}
+.board{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#000}
+.board img{width:100%;display:block}
+.dot{
+  position:absolute;transform:translate(-50%,-50%);
+  width:26px;height:26px;border-radius:50%;cursor:pointer;
+  background:rgba(245,165,36,.9);color:#0d1117;border:2px solid rgba(255,255,255,.85);
+  font-family:"JetBrains Mono",monospace;font-size:12px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;transition:.2s;
+  box-shadow:0 0 0 0 rgba(245,165,36,.6);
+}
+.dot:hover,.dot.on{background:var(--cyan);transform:translate(-50%,-50%) scale(1.18);box-shadow:0 0 18px rgba(56,189,248,.9)}
+.legend{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px}
+.lg{display:flex;gap:12px;padding:11px 12px;border-radius:8px;cursor:pointer;transition:.18s;border-bottom:1px solid #1d2531}
+.lg:last-child{border-bottom:none}
+.lg:hover{background:#1b2230}
+.lg.on{background:#1e2a38}
+.lg i{font-style:normal;font-family:"JetBrains Mono",monospace;font-size:11px;width:22px;height:22px;flex:0 0 22px;border-radius:50%;background:#26313f;color:var(--amber);display:flex;align-items:center;justify-content:center;margin-top:2px}
+.lg b{display:block;font-size:13.5px}
+.lg p{font-size:12.5px;color:var(--dim);line-height:1.55;margin-top:2px}
+
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{padding:11px 14px;text-align:left;border-bottom:1px solid #1d2531}
+th{background:#1b2230;font-size:12px;color:var(--amber);letter-spacing:1px;font-weight:500}
+td.m{font-family:"JetBrains Mono",monospace;color:var(--cyan);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+td span.warn{color:var(--red)}
+
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px}
+.chain .b{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 14px;font-size:13px}
+.chain .b.hi{border-color:rgba(245,165,36,.5);color:var(--amber)}
+.chain .a{color:var(--dim);font-size:14px}
+
+footer{padding:34px 0 60px;color:#6d7c8f;font-size:12.5px;line-height:1.9}
+
+@media(max-width:880px){
+  h1{font-size:29px}
+  .routes,.grid2,.grid3{grid-template-columns:1fr}
+  .boardwrap{grid-template-columns:1fr}
+  .row{grid-template-columns:1fr;gap:2px}
+  nav .wrap{gap:16px;overflow-x:auto}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a href="../index.html" class="back">← 技术笔记</a>
+    <span class="brand"><i></i><span>936 / 937 维修轨迹</span></span>
+    <a href="#route">故障分流</a>
+    <a href="#tl">主线轨迹</a>
+    <a href="#board">主板位号</a>
+    <a href="#handle">手柄拆装</a>
+    <a href="#table">速查表</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="tag">SOLDERING STATION · 60W · AC24V</span>
+    <h1>恒温焊台 + 907 手柄<br><em>八步维修轨迹</em></h1>
+    <p class="sub">以实测阻值为路标，从「不热 / 温度失控」两种现象分三路走，一路走到板级位号（Q1、VR1、VR2、CN1）。每一步都给了判据数值，测不到就往下走，测到了就停在那里换件。</p>
+    <div class="chips">
+      <div class="chip"><b>2.5–3.5 Ω</b><span>发热丝（红）正常值</span></div>
+      <div class="chip"><b>43–58 Ω</b><span>传感器（蓝）冷态值</span></div>
+      <div class="chip"><b>AC 24 V</b><span>变压器次级输出</span></div>
+      <div class="chip"><b>≤ 2 Ω</b><span>烙铁头对地电阻</span></div>
+    </div>
+  </div>
+</header>
+
+<section id="route">
+  <div class="wrap">
+    <div class="shead"><span class="snum">01</span><h2>先分路：症状决定路线</h2></div>
+    <p class="sdesc">插电通一下电、看一眼指示灯，再断电拔手柄。三种现象对应三条路径，点一下高亮对应节点。</p>
+    <div class="routes">
+      <div class="route" data-route="A">
+        <b><i>A</i>灯不亮 + 完全不热</b>
+        <p>电没进机器。走电源段：保险丝 → 开关 → 变压器初级 → 次级 24V。</p>
+        <span class="hint">→ 直接跳到 ⑤</span>
+      </div>
+      <div class="route" data-route="B">
+        <b><i>B</i>灯亮 + 完全不热</b>
+        <p>电进去了但没送到发热丝。90% 是可控硅 Q1 或手柄断线/发热丝开路。</p>
+        <span class="hint">→ ②③④⑥ 依次过</span>
+      </div>
+      <div class="route" data-route="C">
+        <b><i>C</i>能热，但温度飘 / 不可调 / 偏低</b>
+        <p>反馈回路问题：传感器、线缆虚接、电位器 VR1、校准点 VR2。</p>
+        <span class="hint">→ ②③⑦ 依次过</span>
+      </div>
+    </div>
+    <p class="tip">还有一种：<b>时热时不热、掰一下手柄才热</b> —— 直接按 ③ 线缆查，别拆主板。</p>
+  </div>
+</section>
+
+<section id="tl">
+  <div class="wrap">
+    <div class="shead"><span class="snum">02</span><h2>主线轨迹</h2></div>
+    <p class="sdesc">顺序不是随意的：先做不动螺丝的测量（②），再动机械件（③④），最后才进主机（⑤⑥⑦）。点标题展开细节。</p>
+
+    <div class="tl">
+
+      <div class="node" data-n="1" data-r="ABC">
+        <div class="nhd"><h3>① 现象归位</h3><span class="when">30 秒 · 只观察</span><span class="arrow">▸</span></div>
+        <div class="nbd">
+          <div class="row"><span class="k">看什么</span><span class="v">看面板红色加热指示灯 <code>LED</code> 亮不亮、烙铁头有没有温度（用手背靠近，别摸）、旋钮拧到底温度是否跟着变。</span></div>
+          <div class="row"><span class="k">判据</span><span class="v">
+            LED 不亮 + 冰凉 → <b>A 线</b>；<br>
+            LED 亮 + 冰凉 → <b>B 线</b>；<br>
+            有温度但拧旋钮无反应 / 温度明显偏离刻度 → <b>C 线</b>；<br>
+            温度忽高忽低 → 先当 <b>C 线</b> 的接触不良处理。
+          </span></div>
+          <div class="row"><span class="k">为什么</span><span class="v">936 类的 LED 并在加热回路侧，灯亮说明 24V 与触发都在，问题被夹在「可控硅 → 手柄」之间；灯不亮说明故障在更上游。</span></div>
+        </div>
+      </div>
+
+      <div class="node" data-n="2" data-r="ABC">
+        <div class="nhd"><h3>② 手柄插头五芯静测</h3><span class="when">1 分钟 · 万用表电阻档</span><span class="arrow">▸</span></div>
+        <div class="nbd">
+          <div class="row"><span class="k">操作</span><span class="v">断电 → 拔下 5 芯航空插头 → 万用表打到 200Ω / 2kΩ 档，对着插头针脚两两量。趁着烙铁还凉，测的是冷态值。</span></div>
+          <div class="row"><span class="k">四个数</span><span class="v">
+            发热丝（红）<b>2.5–3.5 Ω</b>；传感器（蓝）<b>43–58 Ω</b>；发热丝 ↔ 传感器 <b>必须是 ∞</b>；烙铁头/外壳 ↔ 各芯 <b>≥ 2 Ω</b>。
+          </span></div>
+          <div class="row"><span class="k">读法</span><span class="v">
+            两组阻值都在范围内 → 手柄没问题，故障在主机，去 ⑤⑥；<br>
+            某组为 <code>OL / ∞</code> → 该组断路：发热丝烧断或引线断（去 ③④）；<br>
+            某组明显偏小 → 内部短路，多半是碰线或陶瓷芯击穿。
+          </span></div>
+          <div class="row"><span class="k">脚序</span><span class="v">936/937 常见 <b>4、5 脚＝发热丝</b>、<b>1、2 脚＝传感器</b>，但国产仿制板脚序有互换。别死记脚号，<b>按阻值认组</b>：2~3Ω 那组是发热丝，40~60Ω 那组是传感器。</span></div>
+          <div class="danger"><b>红线：</b>只要「发热丝 ↔ 传感器」不是 ∞，就绝对不能上电。碰线会把 24V 直接灌进传感输入端，烧掉运放/整块温控板——这是最常见的一次性扩大损失。</div>
+        </div>
+      </div>
+
+      <div class="node" data-n="3" data-r="BC">
+        <div class="nhd"><h3>③ 线缆与插头内焊点</h3><span class="when">5 分钟 · 掰线测试</span><span class="arrow">▸</span></div>
+        <div class="nbd">
+          <div class="row"><span class="k">典型症状</span><span class="v">温度跳变、LED 一闪一闪、手柄摆到某个角度才加热、敲一下又好了 —— 都是断芯在作怪。断点集中在<b>手柄尾部出线口</b>和<b>插头根部</b>。</span></div>
+          <div class="row"><span class="k">动态测法</span><span class="v">万用表夹住对应两脚，一边看读数一边缓慢掰动手柄线（近手柄端、近插头端各掰几次）。读数跳动/瞬间 OL ＝ 断芯，静态测可能完全正常。</span></div>
+          <div class="row"><span class="k">处理</span><span class="v">
+            <ul class="plain">
+              <li>断在尾部：剪掉 5–10 cm 应力段，重新穿线压接，别在原位续接。</li>
+              <li>插头内虚焊/针脚发黑：拆壳补焊，针脚用砂纸或橡皮擦亮。</li>
+              <li>接地针氧化 → 烙铁头带电、焊点发黑、漏电麻手，必须一起处理。</li>
+            </ul>
+          </span></div>
+        </div>
+      </div>
+
+      <div class="node" data-n="4" data-r="BC">
+        <div class="nhd"><h3>④ 拆手柄、换发热芯</h3><span class="when">15–30 分钟 · 唯一需要动扳手的一步</span><span class="arrow">▸</span></div>
+        <div class="nbd">
+          <div class="row"><span class="k">顺序</span><span class="v">
+            <ol class="steps">
+              <li>断电，等 <b>10 分钟以上</b>冷却（陶瓷芯余温 300℃+）。</li>
+              <li>旋下烙铁头（趁热拧更容易，但要戴手套）。</li>
+              <li><b>先松套管根部的压紧螺母</b>，再退出镶件/金属套管。</li>
+              <li>抽出旧发热芯，记下 4 根引线颜色与绿色小板上的焊盘位置（红＝发热丝，蓝＝传感器）。</li>
+              <li>新芯插到底，陶瓷体不能露在套管外。</li>
+              <li>引线穿孔、按原位焊回（或压接），剪去多余线头，不要留毛刺。</li>
+              <li>装回<b>接地弹簧</b>，必须压紧套管——它同时是屏蔽与漏电保护。</li>
+              <li>先复测 ② 的三个值，合格再上电。</li>
+            </ol>
+          </span></div>
+          <div class="row"><span class="k">换后必测</span><span class="v">发热丝 ↔ 传感器 <b>∞</b>；发热丝 ↔ 地、传感器 ↔ 地都不能为 0。新芯装反、压伤引线，都会在这一步暴露。</span></div>
+          <div class="row"><span class="k">型号坑</span><span class="v">
+            <b>A1321</b>（进口型）：发热丝 2.5–3.5Ω、传感器 43–58Ω；<br>
+            <b>A1322 / A1323</b>（国产型）：发热丝 16–17Ω、传感器 2–2.5Ω。<br>
+            两者不能混插：混了会出现「灯正常、显示正常、就是不化锡」或「一上电就烧红」。
+          </span></div>
+          <div class="danger"><b>顺序红线：</b>先拧镶件、后松螺母，会把内部四根引线拧成麻花直接扯断——原厂手册专门标了这一条。陶瓷芯与套管不同心也会导致回温慢、局部过热。</div>
+        </div>
+      </div>
+
+      <div class="node" data-n="5" data-r="A">
+        <div class="nhd"><h3>⑤ 主机电源段：保险丝 → 开关 → 变压器</h3><span class="when">10 分钟 · 开盖，注意 220V</span><span class="arrow">▸</span></div>
+        <div class="nbd">
+          <div class="row"><span class="k">开盖</span><span class="v">拔电源线，等 1 分钟让电容放完；机身底部/背面 4 颗螺丝。936 内部结构极简：<b>一个方变压器 + 一块竖插控制板 + 5 芯插座</b>。</span></div>
+          <div class="row"><span class="k">测点</span><span class="v">
+            <ol class="steps">
+              <li>电源线两端通断（最常见的「整机没反应」其实是线断）。</li>
+              <li>保险丝 <code>F1</code>：断则先换同规格，再查是否 Q1 击穿导致连带烧断。</li>
+              <li>开关：闭合时两端应导通。</li>
+              <li>变压器初级绕组通断、次级应输出 <b>AC 24V</b>（空载略高 25–27V 属正常）。</li>
+            </ol>
+          </span></div>
+          <div class="row"><span class="k">判据</span><span class="v">初级有 220V、次级无 24V → 变压器绕组断或内置热保护开路，换变压器或整机；次级 24V 正常、灯仍不亮 → 问题在控制板供电（整流/滤波/稳压），转 ⑥ 查板上 <code>24V</code> 测试点。</span></div>
+          <div class="row"><span class="k">顺手</span><span class="v">机身嗡嗡声大 ＝ 铁芯松动，紧一下固定螺栓或垫橡胶，不用换件。</span></div>
+          <div class="danger"><b>安全：</b>机内左侧是 220V 区域，通电测量时手只碰表笔绝缘段；不要为了「看着方便」把板子拉出来悬空带电试。</div>
+        </div>
+      </div>
+
+      <div class="node" data-n="6" data-r="B">
+        <div class="nhd"><h3>⑥ 开关器件：可控硅 Q1 与触发</h3><span class="when">10 分钟 · 板级定位</span><span class="arrow">▸</span></div>
+        <div class="nbd">
+          <div class="row"><span class="k">位置</span><span class="v">板上左上角带铝散热片的 TO-220 三脚件，丝印 <code>T1 T2 G</code>，编号 <code>Q1</code>。它是 24V 到发热丝的唯一闸门。</span></div>
+          <div class="row"><span class="k">两种典型</span><span class="v">
+            <b>Q1 开路</b>：灯亮、手柄阻值正常、就是不热（最常见，换掉即好）。<br>
+            <b>Q1 击穿</b>：一上电就满功率烧，烙铁头迅速发黑、温度失控、甚至烧红——先别换芯，先换 Q1。
+          </span></div>
+          <div class="row"><span class="k">静态测法</span><span class="v">断电拆下 Q1：<code>T1–T2</code> 应为 <b>∞</b>（击穿则近似 0）；<code>G–T1</code> 有几十到几百欧。表笔给 G 一个触发后再量 T1–T2 应导通，说明管子在。</span></div>
+          <div class="row"><span class="k">触发链</span><span class="v">传感器 → 运放比较（板上 <code>IC1/IC2</code>）→ 驱动 → Q1 门极。LED 亮但 Q1 门极无触发电压，问题在运放或驱动级，换 Q1 无用；此时对着一块 20 元的新控制板权衡更划算。</span></div>
+          <div class="row"><span class="k">经验判据</span><span class="v">24V 正常 + 手柄阻值正常 + 灯亮 + Q1 无输出 ＝ 换 Q1，一步到位。板子整体换新约十几到二十几元，比逐颗元件排查省时间。</span></div>
+        </div>
+      </div>
+
+      <div class="node" data-n="7" data-r="C">
+        <div class="nhd"><h3>⑦ 温度设定 VR1 与校准 VR2</h3><span class="when">10 分钟 + 校准</span><span class="arrow">▸</span></div>
+        <div class="nbd">
+          <div class="row"><span class="k">两个电位器</span><span class="v">
+            <b>VR1</b>（板上中间那颗大灰色多圈可调）：温度设定，面板旋钮通过它给基准电压。<br>
+            <b>VR2</b>（板上蓝色小方块）：校准点，面板 <code>CAL</code> 小孔正对它，用小螺丝刀从孔里调。
+          </span></div>
+          <div class="row"><span class="k">症状对应</span><span class="v">
+            旋钮拧了温度不变 / 咔咔跳 → VR1 碳膜磨损或一脚虚焊（拆下来量两端与中间脚，转动时应平滑变化）；<br>
+            刻度 350℃ 实测只有 280℃ 或高到 420℃ → VR2 漂了，重校即可；<br>
+            用久了「温度比以前低一截」→ 传感器热电势衰减 + VR2 漂移，两者叠加。
+          </span></div>
+          <div class="row"><span class="k">校准</span><span class="v">K 型热电偶贴烙铁头中部 → 旋钮设 350℃ → 稳定后调 VR2，使实测 350±5℃。没有温度计时用 ⑧ 的阻温表反推，只能粗校。</span></div>
+          <div class="row"><span class="k">别乱动</span><span class="v">VR1 是出厂已调好的设定增益，只有确认它坏了才换；随手拧会把整条刻度线搞乱，回头得重新标定。</span></div>
+        </div>
+      </div>
+
+      <div class="node" data-n="8" data-r="ABC">
+        <div class="nhd"><h3>⑧ 收尾复测与验收</h3><span class="when">5 分钟</span><span class="arrow">▸</span></div>
+        <div class="nbd">
+          <div class="row"><span class="k">安全项</span><span class="v">烙铁头对地电阻 <b>≤ 2 Ω</b>、对地电压 <b>≤ 2 mV</b>（原厂出厂值）。超标先查接地弹簧是否压紧、三芯电源线地线是否通。</span></div>
+          <div class="row"><span class="k">性能项</span><span class="v">冷启动到 350℃ 的时间、大焊盘化锡的回温速度。回温明显变慢通常是陶瓷芯老化或与套管不同心。</span></div>
+          <div class="row"><span class="k">收工</span><span class="v">线缆理顺不受拉、外壳螺丝对角拧紧、手柄放回烙铁架。换过芯的机器，建议 24 小时后再复测一次阻值，确认没有热态开路。</span></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<section id="board">
+  <div class="wrap">
+    <div class="shead"><span class="snum">03</span><h2>主板位号：PWB 936 长什么样</h2></div>
+    <p class="sdesc">白牌/国产 936 的控制板几乎都是这张图的翻版：一个变压器、一块竖板、5 芯插座焊在板上。点圆点看位号作用。</p>
+    <div class="boardwrap">
+      <div class="board" id="boardBox">
+        <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/TvPPbaDGio0pwZx9CjncR2qsnpe" alt="HAKKO PWB 936 控制板实物">
+        <div class="dot" data-k="q1" style="left:29%;top:15%">1</div>
+        <div class="dot" data-k="vr1" style="left:55%;top:52%">2</div>
+        <div class="dot" data-k="vr2" style="left:58%;top:80%">3</div>
+        <div class="dot" data-k="cn1" style="left:14%;top:70%">4</div>
+        <div class="dot" data-k="f1" style="left:90%;top:64%">5</div>
+        <div class="dot" data-k="p24" style="left:94%;top:22%">6</div>
+      </div>
+      <div class="legend" id="legend">
+        <div class="lg" data-k="q1"><i>1</i><span><b>Q1 · 双向可控硅</b><p>TO-220 带铝散热片，丝印 T1/T2/G。24V 到发热丝的闸门，坏法只有开路和击穿两种。</p></span></div>
+        <div class="lg" data-k="vr1"><i>2</i><span><b>VR1 · 温度设定电位器</b><p>多圈精密可调，面板旋钮经它给基准电压。磨损后温度跳、拧不动。</p></span></div>
+        <div class="lg" data-k="vr2"><i>3</i><span><b>VR2 · 校准点</b><p>蓝色小方块，正对面板 CAL 孔。换芯、换板后靠它把刻度拉回准。</p></span></div>
+        <div class="lg" data-k="cn1"><i>4</i><span><b>CN1 · 五芯手柄插座</b><p>焊在板上的 5 针航空座，脚序即手柄接线次序。虚焊会表现为时热时不热。</p></span></div>
+        <div class="lg" data-k="f1"><i>5</i><span><b>F1 · 保险丝</b><p>整机总保险。烧断别只换丝，先查 Q1 是否击穿，否则换一次烧一次。</p></span></div>
+        <div class="lg" data-k="p24"><i>6</i><span><b>24V 测试点</b><p>板右上角标 24V 的焊盘，测变压器次级是否到位，是分「电源段/控制段」的分界线。</p></span></div>
+      </div>
+    </div>
+
+    <div class="chain">
+      <span class="b">220V</span><span class="a">→</span>
+      <span class="b">F1 / 开关</span><span class="a">→</span>
+      <span class="b">变压器 AC24V</span><span class="a">→</span>
+      <span class="b hi">Q1 可控硅</span><span class="a">→</span>
+      <span class="b">5 芯插座</span><span class="a">→</span>
+      <span class="b">发热丝</span>
+    </div>
+    <div class="chain">
+      <span class="b">热电偶</span><span class="a">→</span>
+      <span class="b">运放比较（IC1/IC2）</span><span class="a">→</span>
+      <span class="b hi">Q1 门极</span>
+      <span style="color:#8b9aad;font-size:12.5px;margin-left:6px">（上图这条是反馈环，断在哪一段就卡在哪一段的症状上）</span>
+    </div>
+
+    <div class="grid2" style="margin-top:26px">
+      <figure class="fig">
+        <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/HZugb0ue8oVOEyxgs7qcwZqKnyd" alt="936焊台开盖内部：变压器与控制板">
+        <figcaption>开盖实况：左侧立着的是控制板，右侧一大块是变压器，蓝色线是次级 24V 输出。整机就这三样东西，所以「整机不工作」永远先从这里的三段电压查起。</figcaption>
+      </figure>
+      <figure class="fig">
+        <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/PahrbbnWHoqdEQxehdhcZbBCn8f" alt="936类控制电路示意">
+        <figcaption>同类 936 控制电路的等效结构：左侧可调基准（VR1/VR2）与右侧热电偶反馈进比较器，输出触发双向可控硅调导通角，靠「间歇加热」把温度稳在设定点。</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="handle">
+  <div class="wrap">
+    <div class="shead"><span class="snum">04</span><h2>手柄内部：四根线、一个弹簧、一个陶瓷芯</h2></div>
+    <p class="sdesc">907 手柄其实只有四个零件会坏：陶瓷发热芯、接地弹簧、绿色小接线板、套管螺母。拆装顺序错一步就报废一根芯。</p>
+
+    <div class="grid2">
+      <figure class="fig">
+        <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/F8yjbSkw6odu07xV6HvcnNC5nTe" alt="907手柄组件：金属套管、镶件、接地弹簧、A1321陶瓷发热芯">
+        <figcaption>907 手柄组件分解：<b>陶瓷发热芯</b>（前端白色陶瓷杆，内含发热丝＋热电偶）、<b>接地弹簧</b>（压紧套管兼做接地）、<b>绿色接线小板</b>（四根引线的焊点都在这）、<b>金属套管＋镶件</b>（压住陶瓷芯并传导热量）。</figcaption>
+      </figure>
+      <figure class="fig">
+        <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Law3bn7dMoIIqixnL9KcORlBnGb" alt="907手柄与烙铁头、套筒、螺母拆解">
+        <figcaption>外侧拆解序：<b>烙铁头 → 螺母 → 套筒 → 陶瓷芯</b>。装回时反过来：芯先进套管到底，再上套筒、螺母，最后装烙铁头——芯没插到底就锁螺母，等于把陶瓷体压裂。</figcaption>
+      </figure>
+    </div>
+
+    <div class="grid3" style="margin-top:18px">
+      <figure class="fig">
+        <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/E7bKbVmsaoRl4MxMkgrcV52enwf" alt="陶瓷发热芯四根引线">
+        <figcaption>替换芯本体：四根引线＝发热丝两根（红）＋热电偶两根（蓝/白）。新芯到手先量这两组阻值，再动手拆旧芯。</figcaption>
+      </figure>
+      <figure class="fig">
+        <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/AiWdbE2bSouPIqxiA3icMH14nwf" alt="手柄内接线板与接地弹簧">
+        <figcaption>插拔式与焊接式两种芯：绿色板上四个焊点必须一一对应，接反的后果是「一上电就烧红」或「读数正常但不加热」。</figcaption>
+      </figure>
+      <figure class="fig">
+        <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/DdSZbrHSaoJae0xAzVecjefcnVf" alt="936焊台主机正面">
+        <figcaption>主机面板：左红点为加热指示 LED，中间旋钮即温度设定（200–480℃，双刻度 ℃/℉），下方 CAL 孔直通板上 VR2。机器本体很少坏，先怀疑手柄。</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="table">
+  <div class="wrap">
+    <div class="shead"><span class="snum">05</span><h2>速查表</h2></div>
+    <p class="sdesc">所有判据集中在这里，测完对照，别凭手感。数值以 936/937 通用规格为基准，不同品牌略有出入。</p>
+
+    <table>
+      <thead><tr><th>测什么</th><th>在哪测</th><th>正常值</th><th>异常说明</th></tr></thead>
+      <tbody>
+        <tr><td>发热丝电阻</td><td>插头 4–5 脚（或 1–2 脚，按阻值认组）</td><td class="m">2.5–3.5 Ω</td><td><span class="warn">OL</span> ＝ 芯烧断；明显偏小 ＝ 内部短路</td></tr>
+        <tr><td>传感器电阻</td><td>另两脚</td><td class="m">43–58 Ω</td><td><span class="warn">OL</span> ＝ 热电偶断，表现为灯常亮不加热或温度失控</td></tr>
+        <tr><td>两组之间</td><td>跨组两两测</td><td class="m">∞</td><td><span class="warn">非 ∞ 严禁上电</span>，会烧控制板</td></tr>
+        <tr><td>烙铁头对地</td><td>烙铁头 ↔ 电源地</td><td class="m">≤ 2 Ω</td><td>偏大 ＝ 接地弹簧未压紧 / 地线断，漏电麻手</td></tr>
+        <tr><td>变压器次级</td><td>板 24V 测试点</td><td class="m">AC 24 V</td><td>无输出 ＝ 变压器断线或热保护开路</td></tr>
+        <tr><td>可控硅 Q1</td><td>T1–T2 / G–T1</td><td class="m">∞ / 数十~数百 Ω</td><td>T1–T2 近 0 ＝ 击穿（一直加热）</td></tr>
+        <tr><td>国产芯对照</td><td>A1322 / A1323</td><td class="m">16–17 Ω / 2–2.5 Ω</td><td>与 A1321 数值差一个量级，别混用</td></tr>
+      </tbody>
+    </table>
+
+    <p class="sdesc" style="margin:30px 0 14px">没有温度计时，用 A1321 的阻温特性反推烙铁头温度（粗校用，误差 ±10℃ 量级）：</p>
+    <table>
+      <thead><tr><th>温度</th><th>传感器阻值</th><th>温度</th><th>传感器阻值</th><th>温度</th><th>传感器阻值</th></tr></thead>
+      <tbody>
+        <tr><td class="m">45 ℃</td><td class="m">58.6 Ω</td><td class="m">265 ℃</td><td class="m">100.7 Ω</td><td class="m">380 ℃</td><td class="m">121.5 Ω</td></tr>
+        <tr><td class="m">155 ℃</td><td class="m">79.0 Ω</td><td class="m">275 ℃</td><td class="m">102.4 Ω</td><td class="m">385 ℃</td><td class="m">122.5 Ω</td></tr>
+      </tbody>
+    </table>
+
+    <div class="danger" style="margin-top:24px">
+      <b>五条别做：</b>① 带电插拔手柄；② 两组阻值不为 ∞ 就通电试机；③ 先拧镶件后松螺母；④ A1321 与 A1322/1323 混用；⑤ 用普通外热式烙铁头代替 907 专用头（导热与测温全偏）。
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    对象机型：936 / 937 恒温焊台（60W，AC24V 输出，200–480℃）＋ 907 五芯手柄。<br>
+    实测照片来自公开拆解与配件商图，用于结构识别；不同品牌内部布局与脚序有差异，以实物阻值为准。<br>
+    机内 220V 区域带电，非专业条件下只做断电测量。
+  </div>
+</footer>
+
+<script>
+document.querySelectorAll('.node .nhd').forEach(function(h){
+  h.addEventListener('click', function(){
+    h.parentElement.classList.toggle('open');
+  });
+});
+
+var routes = document.querySelectorAll('.route');
+var nodes = document.querySelectorAll('.node');
+routes.forEach(function(r){
+  r.addEventListener('click', function(){
+    var on = r.classList.contains('on');
+    routes.forEach(function(x){ x.classList.remove('on'); });
+    nodes.forEach(function(n){ n.classList.remove('hot','dim'); });
+    if(on){ return; }
+    r.classList.add('on');
+    var key = r.dataset.route;
+    nodes.forEach(function(n){
+      if(n.dataset.r.indexOf(key) > -1){ n.classList.add('hot'); }
+      else { n.classList.add('dim'); }
+    });
+  });
+});
+
+var dots = document.querySelectorAll('.dot');
+var lgs = document.querySelectorAll('.lg');
+function pick(k){
+  dots.forEach(function(d){ d.classList.toggle('on', d.dataset.k === k); });
+  lgs.forEach(function(l){ l.classList.toggle('on', l.dataset.k === k); });
+}
+dots.forEach(function(d){ d.addEventListener('click', function(){ pick(d.dataset.k); }); });
+lgs.forEach(function(l){ l.addEventListener('click', function(){ pick(l.dataset.k); }); });
+</script>
+</body>
+</html>
